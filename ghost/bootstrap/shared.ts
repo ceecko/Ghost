@@ -27,6 +27,8 @@ function mailDependencies(): MailDependencies {
   return {
     logging: provideLogger(),
     getManagedEmailEnabled: () => config.get('hostSettings:managedEmail:enabled') ?? false,
+    getTransactionalSenderLocked: () =>
+      config.get('hostSettings:managedEmail:lockTransactionalSender') ?? false,
     getSendingDomain: () => config.get('hostSettings:managedEmail:sendingDomain') || null,
     getFallbackDomain: () => config.get('hostSettings:managedEmail:fallbackDomain') || null,
     getDefaultEmail: () => settingsHelpers().getDefaultEmail(),

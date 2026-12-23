@@ -101,6 +101,17 @@ describe('Bootstrap mail dependencies', function () {
     assert.equal(senderPolicy.fallbackEmail?.address, 'second@changed.example');
   });
 
+  it('reads the transactional sender lock from config on every use', async function () {
+    const { senderPolicy } = (await startShared()).mail;
+    const lock = getConfig.withArgs('hostSettings:managedEmail:lockTransactionalSender');
+
+    lock.returns(undefined);
+    assert.equal(senderPolicy.getMembersSupportAddress(), 'support@first.example');
+
+    lock.returns(true);
+    assert.equal(senderPolicy.getMembersSupportAddress(), 'noreply@first.example');
+  });
+
   it('reads the default and members support addresses from settings helpers on every use', async function () {
     const { senderPolicy } = (await startShared()).mail;
 

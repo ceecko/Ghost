@@ -44,7 +44,10 @@ The public interface is `{ senderPolicy }`. `SenderPolicy` has:
   from the address asked for. A managed host sends from it only when it is the
   default sender or on the sending domain; otherwise it sends from the default
   sender, with the address asked for as reply-to. With `useFallbackAddress`, a
-  managed host sends from the configured fallback address.
+  managed host sends from the configured fallback address. When the host locks
+  the transactional sender, `getAddressFromString`, which only transactional
+  email uses, always sends from the default sender's address, with the address
+  asked for as reply-to. Newsletters use `getAddress` and are not affected.
 - `validate(email, type)`, which says whether staff may set a sender (`from`)
   or reply-to (`replyTo`) address and whether it needs a verification email.
 - `getMembersSupportAddress()`, the members support address after the policy
@@ -59,8 +62,8 @@ The public interface is `{ senderPolicy }`. `SenderPolicy` has:
 Bootstrap starts the module. [`startShared()`](../../bootstrap/shared.ts)
 starts it with the logger bootstrap composes and getters over:
 
-- `hostSettings:managedEmail:enabled`, `:sendingDomain`, `:fallbackDomain` and
-  `:fallbackAddress` in Ghost's config;
+- `hostSettings:managedEmail:enabled`, `:lockTransactionalSender`,
+  `:sendingDomain`, `:fallbackDomain` and `:fallbackAddress` in Ghost's config;
 - the settings helpers' `getDefaultEmail()` and `getMembersSupportAddress()`,
   which read `mail:from` and the settings cache;
 - `@tryghost/validator`'s `isEmail()`.
