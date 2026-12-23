@@ -163,6 +163,38 @@ describe('Mail: Ghostmailer', function () {
     }
   });
 
+  describe('locked transactional sender', function () {
+    beforeEach(function () {
+      configUtils.set({
+        mail: { transport: 'stub', from: "'Host' <noreply@host.example>" },
+      });
+      configUtils.set('hostSettings:managedEmail:lockTransactionalSender', true);
+      sandbox.stub(settingsCache, 'get').callThrough().withArgs('title').returns('My Blog');
+      mailer = new mail.GhostMailer();
+    });
+
+    it('sends a login email from the default address under the site title', async function () {
+      const sendMail = sandbox.stub(mailer.transport, 'sendMail').resolves({});
+
+      await mailer.send({ ...mailDataNoServer, from: 'noreply@publication.example' });
+
+      const sentMessage = sendMail.firstCall.args[0];
+      assert.equal(sentMessage.from, '"My Blog" <noreply@host.example>');
+      assert.equal(sentMessage.headers.Sender, sentMessage.from);
+      assert.equal(sentMessage.replyTo, 'noreply@publication.example');
+    });
+
+    it('does not send from an address on the host domain chosen by the site', async function () {
+      const sendMail = sandbox.stub(mailer.transport, 'sendMail').resolves({});
+
+      await mailer.send({ ...mailDataNoServer, from: '"Host Support" <support@host.example>' });
+
+      const sentMessage = sendMail.firstCall.args[0];
+      assert.equal(sentMessage.from, '"Host Support" <noreply@host.example>');
+      assert.equal(sentMessage.headers.Sender, sentMessage.from);
+    });
+  });
+
   it('should setup SMTP transport on initialization', function () {
     configUtils.set({ mail: SMTP });
     mailer = new mail.GhostMailer();

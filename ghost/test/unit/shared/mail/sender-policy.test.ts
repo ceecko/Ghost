@@ -14,6 +14,7 @@ describe('Mail module', function () {
     const dependencies = {
       logging: createLoggingFake(),
       getManagedEmailEnabled: sinon.spy(() => true),
+      getTransactionalSenderLocked: sinon.spy(() => false),
       getSendingDomain: sinon.spy(() => sendingDomain),
       getFallbackDomain: sinon.spy(() => null),
       getDefaultEmail: sinon.spy(() => ({ address: 'noreply@ghost.example', name: 'Site' })),
@@ -60,6 +61,7 @@ describe('SenderPolicy', function () {
   const createConfig = (overrides: any = {}) => ({
     logging,
     getManagedEmailEnabled: () => true,
+    getTransactionalSenderLocked: () => false,
     getSendingDomain: () => 'custom.example.com',
     getFallbackDomain: () => 'fallback.example.com',
     getDefaultEmail: () => ({ address: 'noreply@ghost.org', name: 'Ghost' }),
@@ -208,6 +210,66 @@ describe('SenderPolicy', function () {
 
       sendingDomain = 'custom.example.com';
       assert.equal(policy.getMembersSupportAddress(), 'support@custom.example.com');
+    });
+  });
+
+  describe('locked transactional sender', function () {
+    const createLockedPolicy = (configOverrides: any = {}) =>
+      createPolicy({
+        getManagedEmailEnabled: () => false,
+        getTransactionalSenderLocked: () => true,
+        getMembersSupportAddress: () => 'support@custom.example.com',
+        ...configOverrides,
+      });
+
+    it('sends from the default address with the requested sender as reply-to', function () {
+      assert.deepEqual(
+        createLockedPolicy().getAddressFromString('"Editor" <editor@custom.example.com>'),
+        {
+          from: { address: 'noreply@ghost.org', name: 'Editor' },
+          replyTo: { address: 'editor@custom.example.com', name: 'Editor' },
+        },
+      );
+    });
+
+    it('does not name an unnamed sender after the default sender', function () {
+      const { from } = createLockedPolicy().getAddressFromString('noreply@custom.example.com');
+
+      assert.equal(from.address, 'noreply@ghost.org');
+      assert.equal(from.name, undefined);
+    });
+
+    it('keeps an explicit reply-to and an unchanged default sender', function () {
+      const policy = createLockedPolicy();
+
+      assert.deepEqual(
+        policy.getAddressFromString('editor@custom.example.com', 'reply@custom.example.com').replyTo
+          ?.address,
+        'reply@custom.example.com',
+      );
+      assert.deepEqual(policy.getAddressFromString(), {
+        from: { address: 'noreply@ghost.org', name: 'Ghost' },
+        replyTo: undefined,
+      });
+    });
+
+    it('overrides an allowed sending domain', function () {
+      const policy = createLockedPolicy({ getManagedEmailEnabled: () => true });
+
+      assert.equal(
+        policy.getAddressFromString('editor@custom.example.com').from.address,
+        'noreply@ghost.org',
+      );
+    });
+
+    it('reports the locked address as the sender of member emails', function () {
+      assert.equal(createLockedPolicy().getMembersSupportAddress(), 'noreply@ghost.org');
+    });
+
+    it('does not change newsletter senders', function () {
+      const preferred = { from: { address: 'editor@custom.example.com', name: 'Editor' } };
+
+      assert.equal(createLockedPolicy().getAddress(preferred), preferred);
     });
   });
 

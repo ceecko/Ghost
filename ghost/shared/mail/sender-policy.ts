@@ -30,6 +30,8 @@ export interface SenderPolicyDependencies {
   readonly logging: Pick<Logger, 'warn' | 'error'>;
   /** Whether the host manages email sending (`hostSettings:managedEmail:enabled`). */
   readonly getManagedEmailEnabled: () => boolean;
+  /** Whether transactional email must use the default sender (`hostSettings:managedEmail:lockTransactionalSender`). */
+  readonly getTransactionalSenderLocked: () => boolean;
   /** The domain senders may use on a managed host, if it has one. */
   readonly getSendingDomain: () => string | null;
   /** The domain a warming-up custom sending domain falls back to, if any. */
@@ -51,6 +53,7 @@ export interface SenderPolicyDependencies {
 export class SenderPolicy {
   #logging: Pick<Logger, 'warn' | 'error'>;
   #getManagedEmailEnabled: () => boolean;
+  #getTransactionalSenderLocked: () => boolean;
   #getSendingDomain: () => string | null;
   #getDefaultEmail: () => EmailAddress;
   #getFallbackDomain: () => string | null;
@@ -61,6 +64,7 @@ export class SenderPolicy {
   constructor(dependencies: SenderPolicyDependencies) {
     this.#logging = dependencies.logging;
     this.#getManagedEmailEnabled = dependencies.getManagedEmailEnabled;
+    this.#getTransactionalSenderLocked = dependencies.getTransactionalSenderLocked;
     this.#getSendingDomain = dependencies.getSendingDomain;
     this.#getFallbackDomain = dependencies.getFallbackDomain;
     this.#getDefaultEmail = dependencies.getDefaultEmail;
@@ -109,10 +113,24 @@ export class SenderPolicy {
     const parsedFrom = from ? parseMailbox(from) : null;
     const parsedReplyTo = replyTo ? parseMailbox(replyTo) : undefined;
 
-    return this.getAddress({
+    const addresses = this.getAddress({
       from: parsedFrom ?? this.defaultFromEmail,
       replyTo: parsedReplyTo ?? undefined,
     });
+
+    if (!this.#getTransactionalSenderLocked()) {
+      return addresses;
+    }
+
+    const { address } = this.defaultFromEmail;
+    if (addresses.from.address === address) {
+      return addresses;
+    }
+
+    return {
+      from: { ...addresses.from, address },
+      replyTo: addresses.replyTo ?? addresses.from,
+    };
   }
 
   /**
